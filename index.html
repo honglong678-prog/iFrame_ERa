@@ -854,8 +854,10 @@
                 type: "linear",
                 position: "left",
                 display: true,
+                min: 0,
+                max: 50,
                 title: { display: true, text: "Nhiệt độ (°C)", color: getCssVar("--temp") },
-                ticks: { color: getCssVar("--temp") },
+                ticks: { color: getCssVar("--temp"), stepSize: 10 },
                 grid: { color: getCssVar("--chart-grid") }
               },
               yHumi: {
