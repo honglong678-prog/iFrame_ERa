@@ -1050,8 +1050,6 @@
                 type: "linear",
                 position: "left",
                 display: true,
-                min: 0,
-                max: 50,
                 title: { display: true, text: "Nhiệt độ (°C)", color: getCssVar("--temp") },
                 ticks: { color: getCssVar("--temp"), stepSize: 10 },
                 grid: { color: getCssVar("--chart-grid") }
@@ -1060,19 +1058,51 @@
                 type: "linear",
                 position: "right",
                 display: true,
-                min: 0,
-                max: 100,
                 title: { display: true, text: "Độ ẩm (%)", color: getCssVar("--humi") },
-                ticks: { color: getCssVar("--humi") },
+                ticks: { color: getCssVar("--humi"), stepSize: 10 },
                 grid: { drawOnChartArea: false }
               }
             }
           }
         });
+        updateDynamicScales();
         updateChartTheme();
         applyMetricFilter();
       }
       initEraSdk();
+    }
+
+    // Tự động co dãn trục tung bám sát dữ liệu hiện tại theo bước nhảy 10
+    function computeStep10Bounds(values, clampMin, clampMax) {
+      const nums = values.filter((v) => v !== null && v !== undefined && !Number.isNaN(Number(v))).map(Number);
+      if (nums.length === 0) return { min: clampMin ?? 0, max: clampMax ?? 50 };
+
+      const rawMin = Math.min(...nums);
+      const rawMax = Math.max(...nums);
+      const pad = 2;
+
+      let min = Math.floor((rawMin - pad) / 10) * 10;
+      let max = Math.ceil((rawMax + pad) / 10) * 10;
+
+      if (clampMin !== null && rawMin >= clampMin) min = Math.max(clampMin, min);
+      if (clampMax !== null) max = Math.min(clampMax, max);
+
+      if (max - min < 10) {
+        if (clampMax !== null && max + 10 <= clampMax) max += 10;
+        else min = Math.max(clampMin ?? -Infinity, max - 10);
+      }
+      return { min, max };
+    }
+
+    function updateDynamicScales() {
+      if (!chartInstance) return;
+      const tBounds = computeStep10Bounds(chartData.datasets[0].data, 0, null);
+      const hBounds = computeStep10Bounds(chartData.datasets[1].data, 0, 100);
+
+      chartInstance.options.scales.yTemp.min = tBounds.min;
+      chartInstance.options.scales.yTemp.max = tBounds.max;
+      chartInstance.options.scales.yHumi.min = hBounds.min;
+      chartInstance.options.scales.yHumi.max = hBounds.max;
     }
 
     function updateChartTheme() {
@@ -1168,7 +1198,10 @@
         chartData.datasets[0].data.shift();
         chartData.datasets[1].data.shift();
       }
-      if (chartInstance) chartInstance.update("none");
+      if (chartInstance) {
+        updateDynamicScales();
+        chartInstance.update("none");
+      }
     }
 
     // Chuẩn hóa dữ liệu trả về từ E-Ra onHistories
@@ -1231,7 +1264,10 @@
               chartData.datasets[0].data = tempPoints.map((p) => p.v);
               chartData.datasets[1].data = humiPoints.map((p) => p.v);
 
-              if (chartInstance) chartInstance.update();
+              if (chartInstance) {
+        updateDynamicScales();
+        chartInstance.update();
+      }
               document.getElementById("lastUpdate").textContent =
                 `Đã tải ${base.length} điểm lịch sử (${document.getElementById("timeRange").selectedOptions[0].text})`;
             },
@@ -1297,7 +1333,10 @@
       chartData.labels = labels;
       chartData.datasets[0].data = temps;
       chartData.datasets[1].data = humis;
-      if (chartInstance) chartInstance.update();
+      if (chartInstance) {
+        updateDynamicScales();
+        chartInstance.update();
+      }
 
       updateGauge("tempArc", "tempNeedle", "tempVal", "tempStatus", temps[temps.length - 1], 0, 60, "temp");
       updateGauge("humiArc", "humiNeedle", "humiVal", "humiStatus", humis[humis.length - 1], 0, 100, "humi");
