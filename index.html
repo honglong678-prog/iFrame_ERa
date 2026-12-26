@@ -1,0 +1,1130 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>E-Ra IoT Dashboard — 6 Pumps & Env Monitor</title>
+  <!-- E-Ra Widget SDK & Chart.js (không chặn hiển thị giao diện) -->
+  <script defer src="https://www.unpkg.com/@eohjsc/era-widget@1.1.3/src/index.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    :root,
+    [data-theme="light"] {
+      color-scheme: light;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --card-subtle: #f8fafc;
+      --border: #e2e8f0;
+      --border-hover: #cbd5e1;
+      --text: #0f172a;
+      --muted: #64748b;
+      --shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+
+      --temp: #ea580c;
+      --temp-soft: rgba(234, 88, 12, 0.14);
+      --humi: #0284c7;
+      --humi-soft: rgba(2, 132, 199, 0.14);
+
+      --pump-on: #16a34a;
+      --pump-on-bg: rgba(22, 163, 74, 0.08);
+      --pump-on-border: #22c55e;
+      --pump-water: #0ea5e9;
+      --pump-body: #64748b;
+      --pump-body-active: #0284c7;
+      --pump-pipe: #cbd5e1;
+      --gauge-track: #e2e8f0;
+      --chart-grid: rgba(148, 163, 184, 0.25);
+      --chart-tick: #475569;
+    }
+
+    [data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #0b1120;
+      --card: #151f32;
+      --card-subtle: #0f172a;
+      --border: #263449;
+      --border-hover: #475569;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+
+      --temp: #fb923c;
+      --temp-soft: rgba(251, 146, 60, 0.16);
+      --humi: #38bdf8;
+      --humi-soft: rgba(56, 189, 248, 0.16);
+
+      --pump-on: #4ade80;
+      --pump-on-bg: rgba(34, 197, 94, 0.12);
+      --pump-on-border: #22c55e;
+      --pump-water: #38bdf8;
+      --pump-body: #64748b;
+      --pump-body-active: #38bdf8;
+      --pump-pipe: #334155;
+      --gauge-track: #263449;
+      --chart-grid: rgba(71, 85, 105, 0.35);
+      --chart-tick: #94a3b8;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+      line-height: 1.45;
+      transition: background-color 0.25s ease, color 0.25s ease;
+    }
+
+    .container {
+      max-width: 1140px;
+      margin: 0 auto;
+      display: grid;
+      gap: 16px;
+    }
+
+    /* Header */
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .header-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .header-title h1 {
+      font-size: 1.2rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .badge {
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .badge.connected {
+      color: var(--pump-on);
+      border-color: var(--pump-on-border);
+      background: var(--pump-on-bg);
+    }
+
+    .theme-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: var(--shadow);
+      transition: all 0.2s ease;
+    }
+    .theme-toggle:hover { border-color: var(--border-hover); }
+
+    /* Cards */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+      box-shadow: var(--shadow);
+      transition: background-color 0.25s ease, border-color 0.25s ease;
+    }
+
+    /* Gauge Grid */
+    .gauge-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+    }
+    .gauge-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+    }
+    .gauge-header {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+    .gauge-title {
+      font-size: 0.92rem;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .gauge-pill {
+      font-size: 0.74rem;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--card-subtle);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .gauge-svg {
+      width: 220px;
+      max-width: 100%;
+      height: auto;
+      overflow: visible;
+    }
+    .gauge-track {
+      fill: none;
+      stroke: var(--gauge-track);
+      stroke-width: 14;
+      stroke-linecap: round;
+    }
+    .gauge-fill {
+      fill: none;
+      stroke-width: 14;
+      stroke-linecap: round;
+      transition: stroke-dashoffset 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .gauge-needle {
+      transform-origin: 110px 115px;
+      transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .gauge-val-text {
+      font-size: 28px;
+      font-weight: 800;
+      fill: var(--text);
+    }
+    .gauge-unit-text {
+      font-size: 13px;
+      font-weight: 600;
+      fill: var(--muted);
+    }
+    .gauge-minmax {
+      font-size: 11px;
+      fill: var(--muted);
+      font-weight: 500;
+    }
+
+    /* Chart Controls */
+    .chart-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .chart-title-wrap h2 {
+      font-size: 1rem;
+      font-weight: 700;
+    }
+    .chart-subtitle {
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .chart-controls {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .segmented {
+      display: inline-flex;
+      background: var(--card-subtle);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 3px;
+      gap: 2px;
+    }
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 6px 11px;
+      border-radius: 7px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    .seg-btn:hover { color: var(--text); }
+    .seg-btn.active {
+      background: var(--card);
+      color: var(--text);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
+    }
+    .time-select {
+      padding: 7px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card-subtle);
+      color: var(--text);
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      outline: none;
+    }
+    .time-select:focus { border-color: var(--humi); }
+
+    .chart-wrap {
+      position: relative;
+      height: 260px;
+      width: 100%;
+    }
+
+    /* 6 Pumps Control */
+    .pump-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .pump-header h2 {
+      font-size: 1rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .pump-counter {
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--card-subtle);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .bulk-actions { display: flex; gap: 8px; }
+    .btn-sm {
+      border: 1px solid var(--border);
+      background: var(--card-subtle);
+      color: var(--text);
+      padding: 7px 13px;
+      border-radius: 9px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .btn-sm:hover { border-color: var(--border-hover); }
+    .btn-sm.primary:hover { border-color: var(--pump-on-border); color: var(--pump-on); }
+
+    .pump-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
+      gap: 14px;
+    }
+    .pump-card {
+      background: var(--card-subtle);
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      cursor: pointer;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      color: var(--text);
+      transition: all 0.22s ease;
+      position: relative;
+    }
+    .pump-card:hover {
+      border-color: var(--border-hover);
+      transform: translateY(-2px);
+    }
+    .pump-card.active {
+      border-color: var(--pump-on-border);
+      background: var(--pump-on-bg);
+      box-shadow: 0 6px 18px rgba(22, 163, 74, 0.14);
+    }
+
+    .pump-top-row {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .pump-tag {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .status-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #94a3b8;
+      transition: 0.2s;
+    }
+    .pump-card.active .status-dot {
+      background: var(--pump-on);
+      box-shadow: 0 0 8px var(--pump-on);
+    }
+
+    /* Pump SVG Vector */
+    .pump-svg {
+      width: 78px;
+      height: 68px;
+      overflow: visible;
+    }
+    .pump-pipe { fill: var(--pump-pipe); transition: fill 0.25s ease; }
+    .pump-housing { fill: var(--pump-body); transition: fill 0.25s ease; }
+    .pump-card.active .pump-housing { fill: var(--pump-body-active); }
+    .pump-card.active .pump-pipe { fill: var(--pump-water); }
+
+    .pump-impeller {
+      transform-origin: 40px 38px;
+    }
+    .pump-card.active .pump-impeller {
+      animation: spin 1.1s linear infinite;
+    }
+    .water-flow {
+      opacity: 0;
+      transition: opacity 0.25s ease;
+    }
+    .pump-card.active .water-flow {
+      opacity: 1;
+      animation: flowPulse 1.2s ease-in-out infinite;
+    }
+
+    @keyframes spin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    @keyframes flowPulse {
+      0%, 100% { opacity: 0.35; }
+      50% { opacity: 1; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .pump-card.active .pump-impeller,
+      .pump-card.active .water-flow {
+        animation: none;
+      }
+    }
+
+    .pump-name {
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .pump-status-pill {
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      transition: all 0.2s ease;
+    }
+    .pump-card.active .pump-status-pill {
+      background: var(--pump-on);
+      border-color: var(--pump-on);
+      color: #ffffff;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Header -->
+    <div class="header">
+      <div class="header-title">
+        <h1>Giám Sát Môi Trường & Điều Khiển 6 Máy Bơm</h1>
+      </div>
+      <div class="header-right">
+        <span id="statusBadge" class="badge">Chế độ mô phỏng (Demo)</span>
+        <button id="themeToggle" class="theme-toggle" type="button" aria-label="Chuyển chế độ sáng tối">
+          <span id="themeIcon">🌙</span>
+          <span id="themeText">Dark Mode</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Gauges: Nhiệt độ & Độ ẩm -->
+    <div class="gauge-grid">
+      <!-- Gauge Nhiệt độ -->
+      <div class="card gauge-card">
+        <div class="gauge-header">
+          <span class="gauge-title">Nhiệt độ môi trường</span>
+          <span id="tempStatus" class="gauge-pill">--</span>
+        </div>
+        <svg class="gauge-svg" viewBox="0 0 220 140" aria-label="Đồng hồ nhiệt độ">
+          <defs>
+            <linearGradient id="tempGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#38bdf8" />
+              <stop offset="50%" stop-color="#f59e0b" />
+              <stop offset="100%" stop-color="#ef4444" />
+            </linearGradient>
+          </defs>
+          <!-- Track bán nguyệt r=85, tâm (110,115), chiều dài cung = pi*85 ≈ 267.04 -->
+          <path class="gauge-track" d="M 25 115 A 85 85 0 0 1 195 115" />
+          <path id="tempArc" class="gauge-fill" stroke="url(#tempGrad)"
+                d="M 25 115 A 85 85 0 0 1 195 115"
+                stroke-dasharray="267.04" stroke-dashoffset="267.04" />
+          <!-- Kim đồng hồ -->
+          <g id="tempNeedle" class="gauge-needle" style="transform: rotate(-90deg);">
+            <polygon points="107,115 113,115 110,44" fill="var(--temp)" opacity="0.85" />
+            <circle cx="110" cy="115" r="7" fill="var(--text)" />
+            <circle cx="110" cy="115" r="3" fill="var(--card)" />
+          </g>
+          <text id="tempVal" class="gauge-val-text" x="110" y="96" text-anchor="middle">--</text>
+          <text class="gauge-unit-text" x="110" y="135" text-anchor="middle">Độ C (°C)</text>
+          <text class="gauge-minmax" x="22" y="133" text-anchor="middle">0°</text>
+          <text class="gauge-minmax" x="198" y="133" text-anchor="middle">60°</text>
+        </svg>
+      </div>
+
+      <!-- Gauge Độ ẩm -->
+      <div class="card gauge-card">
+        <div class="gauge-header">
+          <span class="gauge-title">Độ ẩm không khí</span>
+          <span id="humiStatus" class="gauge-pill">--</span>
+        </div>
+        <svg class="gauge-svg" viewBox="0 0 220 140" aria-label="Đồng hồ độ ẩm">
+          <defs>
+            <linearGradient id="humiGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#facc15" />
+              <stop offset="45%" stop-color="#38bdf8" />
+              <stop offset="100%" stop-color="#2563eb" />
+            </linearGradient>
+          </defs>
+          <path class="gauge-track" d="M 25 115 A 85 85 0 0 1 195 115" />
+          <path id="humiArc" class="gauge-fill" stroke="url(#humiGrad)"
+                d="M 25 115 A 85 85 0 0 1 195 115"
+                stroke-dasharray="267.04" stroke-dashoffset="267.04" />
+          <g id="humiNeedle" class="gauge-needle" style="transform: rotate(-90deg);">
+            <polygon points="107,115 113,115 110,44" fill="var(--humi)" opacity="0.85" />
+            <circle cx="110" cy="115" r="7" fill="var(--text)" />
+            <circle cx="110" cy="115" r="3" fill="var(--card)" />
+          </g>
+          <text id="humiVal" class="gauge-val-text" x="110" y="96" text-anchor="middle">--</text>
+          <text class="gauge-unit-text" x="110" y="135" text-anchor="middle">Độ ẩm (%)</text>
+          <text class="gauge-minmax" x="22" y="133" text-anchor="middle">0%</text>
+          <text class="gauge-minmax" x="198" y="133" text-anchor="middle">100%</text>
+        </svg>
+      </div>
+    </div>
+
+    <!-- Biểu đồ có chọn thông số + khoảng thời gian -->
+    <div class="card">
+      <div class="chart-top">
+        <div class="chart-title-wrap">
+          <h2>Biểu đồ Nhiệt độ & Độ ẩm</h2>
+          <div id="lastUpdate" class="chart-subtitle">Chưa có dữ liệu</div>
+        </div>
+
+        <div class="chart-controls">
+          <!-- Chọn thông số hiển thị -->
+          <div class="segmented" role="group" aria-label="Chọn thông số biểu đồ">
+            <button class="seg-btn active" data-metric="both" type="button">Cả hai</button>
+            <button class="seg-btn" data-metric="temp" type="button">Nhiệt độ (°C)</button>
+            <button class="seg-btn" data-metric="humi" type="button">Độ ẩm (%)</button>
+          </div>
+
+          <!-- Chọn khoảng thời gian truy vấn -->
+          <select id="timeRange" class="time-select" aria-label="Chọn thời gian truy vấn">
+            <option value="15m">15 phút gần nhất</option>
+            <option value="1h" selected>1 giờ gần nhất</option>
+            <option value="6h">6 giờ gần nhất</option>
+            <option value="24h">24 giờ gần nhất</option>
+            <option value="7d">7 ngày gần nhất</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="chart-wrap">
+        <canvas id="envChart"></canvas>
+      </div>
+    </div>
+
+    <!-- Bảng điều khiển 6 Máy Bơm (6 Relays) -->
+    <div class="card">
+      <div class="pump-header">
+        <h2>
+          Bảng Điều Khiển 6 Máy Bơm (Relays)
+          <span id="pumpCounter" class="pump-counter">2 / 6 đang chạy</span>
+        </h2>
+        <div class="bulk-actions">
+          <button class="btn-sm primary" type="button" onclick="setAllPumps(true)">Bật tất cả</button>
+          <button class="btn-sm" type="button" onclick="setAllPumps(false)">Tắt tất cả</button>
+        </div>
+      </div>
+
+      <div class="pump-grid" id="pumpGrid">
+        <!-- Pump 1 -->
+        <button type="button" class="pump-card active" data-pump="0" aria-pressed="true" onclick="togglePump(0)">
+          <div class="pump-top-row"><span class="pump-tag">Pump 1</span><span class="status-dot"></span></div>
+          <div><svg class="pump-svg" viewBox="0 0 90 76" aria-hidden="true"><rect class="pump-pipe" x="4" y="32" width="18" height="12" rx="2"/><rect class="pump-pipe" x="1" y="29" width="5" height="18" rx="1.5"/><rect class="pump-pipe" x="34" y="6" width="12" height="16" rx="2"/><rect class="pump-pipe" x="31" y="3" width="18" height="5" rx="1.5"/><g class="water-flow" stroke="var(--pump-water)" stroke-width="2.2" stroke-linecap="round" fill="none"><path d="M 37 0 L 37 -4 M 40 0 L 40 -6 M 43 0 L 43 -4"/></g><path d="M 24 62 L 56 62 L 60 69 L 20 69 Z" fill="var(--border-hover)"/><rect x="64" y="25" width="18" height="26" rx="4" fill="var(--muted)" opacity="0.85"/><line x1="68" y1="30" x2="78" y2="30" stroke="var(--card)" stroke-width="1.8"/><line x1="68" y1="36" x2="78" y2="36" stroke="var(--card)" stroke-width="1.8"/><line x1="68" y1="42" x2="78" y2="42" stroke="var(--card)" stroke-width="1.8"/><rect x="58" y="33" width="7" height="10" fill="var(--border-hover)"/><circle class="pump-housing" cx="40" cy="38" r="21"/><circle cx="40" cy="38" r="14.5" fill="var(--card)"/><g class="pump-impeller"><path d="M40 25 C44 29 44 34 40 38 C36 34 36 29 40 25 Z" fill="var(--pump-body-active)"/><path d="M40 51 C36 47 36 42 40 38 C44 42 44 47 40 51 Z" fill="var(--pump-body-active)"/><path d="M27 38 C31 34 36 34 40 38 C36 42 31 42 27 38 Z" fill="var(--pump-body-active)"/><path d="M53 38 C49 42 44 42 40 38 C44 34 49 34 53 38 Z" fill="var(--pump-body-active)"/><circle cx="40" cy="38" r="3.6" fill="var(--text)"/></g></svg></div>
+          <div class="pump-name">Bơm cấp nước 1</div>
+          <span class="pump-status-pill">ĐANG CHẠY</span>
+        </button>
+        <!-- Pump 2 -->
+        <button type="button" class="pump-card" data-pump="1" aria-pressed="false" onclick="togglePump(1)">
+          <div class="pump-top-row"><span class="pump-tag">Pump 2</span><span class="status-dot"></span></div>
+          <div><svg class="pump-svg" viewBox="0 0 90 76" aria-hidden="true"><rect class="pump-pipe" x="4" y="32" width="18" height="12" rx="2"/><rect class="pump-pipe" x="1" y="29" width="5" height="18" rx="1.5"/><rect class="pump-pipe" x="34" y="6" width="12" height="16" rx="2"/><rect class="pump-pipe" x="31" y="3" width="18" height="5" rx="1.5"/><g class="water-flow" stroke="var(--pump-water)" stroke-width="2.2" stroke-linecap="round" fill="none"><path d="M 37 0 L 37 -4 M 40 0 L 40 -6 M 43 0 L 43 -4"/></g><path d="M 24 62 L 56 62 L 60 69 L 20 69 Z" fill="var(--border-hover)"/><rect x="64" y="25" width="18" height="26" rx="4" fill="var(--muted)" opacity="0.85"/><line x1="68" y1="30" x2="78" y2="30" stroke="var(--card)" stroke-width="1.8"/><line x1="68" y1="36" x2="78" y2="36" stroke="var(--card)" stroke-width="1.8"/><line x1="68" y1="42" x2="78" y2="42" stroke="var(--card)" stroke-width="1.8"/><rect x="58" y="33" width="7" height="10" fill="var(--border-hover)"/><circle class="pump-housing" cx="40" cy="38" r="21"/><circle cx="40" cy="38" r="14.5" fill="var(--card)"/><g class="pump-impeller"><path d="M40 25 C44 29 44 34 40 38 C36 34 36 29 40 25 Z" fill="var(--pump-body-active)"/><path d="M40 51 C36 47 36 42 40 38 C44 42 44 47 40 51 Z" fill="var(--pump-body-active)"/><path d="M27 38 C31 34 36 34 40 38 C36 42 31 42 27 38 Z" fill="var(--pump-body-active)"/><path d="M53 38 C49 42 44 42 40 38 C44 34 49 34 53 38 Z" fill="var(--pump-body-active)"/><circle cx="40" cy="38" r="3.6" fill="var(--text)"/></g></svg></div>
+          <div class="pump-name">Bơm tuần hoàn 2</div>
+          <span class="pump-status-pill">ĐANG DỪNG</span>
+        </button>
+        <!-- Pump 3 -->
+        <button type="button" class="pump-card active" data-pump="2" aria-pressed="true" onclick="togglePump(2)">
+          <div class="pump-top-row"><span class="pump-tag">Pump 3</span><span class="status-dot"></span></div>
+          <div><svg class="pump-svg" viewBox="0 0 90 76" aria-hidden="true"><rect class="pump-pipe" x="4" y="32" width="18" height="12" rx="2"/><rect class="pump-pipe" x="1" y="29" width="5" height="18" rx="1.5"/><rect class="pump-pipe" x="34" y="6" width="12" height="16" rx="2"/><rect class="pump-pipe" x="31" y="3" width="18" height="5" rx="1.5"/><g class="water-flow" stroke="var(--pump-water)" stroke-width="2.2" stroke-linecap="round" fill="none"><path d="M 37 0 L 37 -4 M 40 0 L 40 -6 M 43 0 L 43 -4"/></g><path d="M 24 62 L 56 62 L 60 69 L 20 69 Z" fill="var(--border-hover)"/><rect x="64" y="25" width="18" height="26" rx="4" fill="var(--muted)" opacity="0.85"/><line x1="68" y1="30" x2="78" y2="30" stroke="var(--card)" stroke-width="1.8"/><line x1="68" y1="36" x2="78" y2="36" stroke="var(--card)" stroke-width="1.8"/><line x1="68" y1="42" x2="78" y2="42" stroke="var(--card)" stroke-width="1.8"/><rect x="58" y="33" width="7" height="10" fill="var(--border-hover)"/><circle class="pump-housing" cx="40" cy="38" r="21"/><circle cx="40" cy="38" r="14.5" fill="var(--card)"/><g class="pump-impeller"><path d="M40 25 C44 29 44 34 40 38 C36 34 36 29 40 25 Z" fill="var(--pump-body-active)"/><path d="M40 51 C36 47 36 42 40 38 C44 42 44 47 40 51 Z" fill="var(--pump-body-active)"/><path d="M27 38 C31 34 36 34 40 38 C36 42 31 42 27 38 Z" fill="var(--pump-body-active)"/><path d="M53 38 C49 42 44 42 40 38 C44 34 49 34 53 38 Z" fill="var(--pump-body-active)"/><circle cx="40" cy="38" r="3.6" fill="var(--text)"/></g></svg></div>
+          <div class="pump-name">Bơm tưới khu A</div>
+          <span class="pump-status-pill">ĐANG CHẠY</span>
+        </button>
+        <!-- Pump 4 -->
+        <button type="button" class="pump-card" data-pump="3" aria-pressed="false" onclick="togglePump(3)">
+          <div class="pump-top-row"><span class="pump-tag">Pump 4</span><span class="status-dot"></span></div>
+          <div><svg class="pump-svg" viewBox="0 0 90 76" aria-hidden="true"><rect class="pump-pipe" x="4" y="32" width="18" height="12" rx="2"/><rect class="pump-pipe" x="1" y="29" width="5" height="18" rx="1.5"/><rect class="pump-pipe" x="34" y="6" width="12" height="16" rx="2"/><rect class="pump-pipe" x="31" y="3" width="18" height="5" rx="1.5"/><g class="water-flow" stroke="var(--pump-water)" stroke-width="2.2" stroke-linecap="round" fill="none"><path d="M 37 0 L 37 -4 M 40 0 L 40 -6 M 43 0 L 43 -4"/></g><path d="M 24 62 L 56 62 L 60 69 L 20 69 Z" fill="var(--border-hover)"/><rect x="64" y="25" width="18" height="26" rx="4" fill="var(--muted)" opacity="0.85"/><line x1="68" y1="30" x2="78" y2="30" stroke="var(--card)" stroke-width="1.8"/><line x1="68" y1="36" x2="78" y2="36" stroke="var(--card)" stroke-width="1.8"/><line x1="68" y1="42" x2="78" y2="42" stroke="var(--card)" stroke-width="1.8"/><rect x="58" y="33" width="7" height="10" fill="var(--border-hover)"/><circle class="pump-housing" cx="40" cy="38" r="21"/><circle cx="40" cy="38" r="14.5" fill="var(--card)"/><g class="pump-impeller"><path d="M40 25 C44 29 44 34 40 38 C36 34 36 29 40 25 Z" fill="var(--pump-body-active)"/><path d="M40 51 C36 47 36 42 40 38 C44 42 44 47 40 51 Z" fill="var(--pump-body-active)"/><path d="M27 38 C31 34 36 34 40 38 C36 42 31 42 27 38 Z" fill="var(--pump-body-active)"/><path d="M53 38 C49 42 44 42 40 38 C44 34 49 34 53 38 Z" fill="var(--pump-body-active)"/><circle cx="40" cy="38" r="3.6" fill="var(--text)"/></g></svg></div>
+          <div class="pump-name">Bơm tưới khu B</div>
+          <span class="pump-status-pill">ĐANG DỪNG</span>
+        </button>
+        <!-- Pump 5 -->
+        <button type="button" class="pump-card" data-pump="4" aria-pressed="false" onclick="togglePump(4)">
+          <div class="pump-top-row"><span class="pump-tag">Pump 5</span><span class="status-dot"></span></div>
+          <div><svg class="pump-svg" viewBox="0 0 90 76" aria-hidden="true"><rect class="pump-pipe" x="4" y="32" width="18" height="12" rx="2"/><rect class="pump-pipe" x="1" y="29" width="5" height="18" rx="1.5"/><rect class="pump-pipe" x="34" y="6" width="12" height="16" rx="2"/><rect class="pump-pipe" x="31" y="3" width="18" height="5" rx="1.5"/><g class="water-flow" stroke="var(--pump-water)" stroke-width="2.2" stroke-linecap="round" fill="none"><path d="M 37 0 L 37 -4 M 40 0 L 40 -6 M 43 0 L 43 -4"/></g><path d="M 24 62 L 56 62 L 60 69 L 20 69 Z" fill="var(--border-hover)"/><rect x="64" y="25" width="18" height="26" rx="4" fill="var(--muted)" opacity="0.85"/><line x1="68" y1="30" x2="78" y2="30" stroke="var(--card)" stroke-width="1.8"/><line x1="68" y1="36" x2="78" y2="36" stroke="var(--card)" stroke-width="1.8"/><line x1="68" y1="42" x2="78" y2="42" stroke="var(--card)" stroke-width="1.8"/><rect x="58" y="33" width="7" height="10" fill="var(--border-hover)"/><circle class="pump-housing" cx="40" cy="38" r="21"/><circle cx="40" cy="38" r="14.5" fill="var(--card)"/><g class="pump-impeller"><path d="M40 25 C44 29 44 34 40 38 C36 34 36 29 40 25 Z" fill="var(--pump-body-active)"/><path d="M40 51 C36 47 36 42 40 38 C44 42 44 47 40 51 Z" fill="var(--pump-body-active)"/><path d="M27 38 C31 34 36 34 40 38 C36 42 31 42 27 38 Z" fill="var(--pump-body-active)"/><path d="M53 38 C49 42 44 42 40 38 C44 34 49 34 53 38 Z" fill="var(--pump-body-active)"/><circle cx="40" cy="38" r="3.6" fill="var(--text)"/></g></svg></div>
+          <div class="pump-name">Bơm dinh dưỡng</div>
+          <span class="pump-status-pill">ĐANG DỪNG</span>
+        </button>
+        <!-- Pump 6 -->
+        <button type="button" class="pump-card" data-pump="5" aria-pressed="false" onclick="togglePump(5)">
+          <div class="pump-top-row"><span class="pump-tag">Pump 6</span><span class="status-dot"></span></div>
+          <div><svg class="pump-svg" viewBox="0 0 90 76" aria-hidden="true"><rect class="pump-pipe" x="4" y="32" width="18" height="12" rx="2"/><rect class="pump-pipe" x="1" y="29" width="5" height="18" rx="1.5"/><rect class="pump-pipe" x="34" y="6" width="12" height="16" rx="2"/><rect class="pump-pipe" x="31" y="3" width="18" height="5" rx="1.5"/><g class="water-flow" stroke="var(--pump-water)" stroke-width="2.2" stroke-linecap="round" fill="none"><path d="M 37 0 L 37 -4 M 40 0 L 40 -6 M 43 0 L 43 -4"/></g><path d="M 24 62 L 56 62 L 60 69 L 20 69 Z" fill="var(--border-hover)"/><rect x="64" y="25" width="18" height="26" rx="4" fill="var(--muted)" opacity="0.85"/><line x1="68" y1="30" x2="78" y2="30" stroke="var(--card)" stroke-width="1.8"/><line x1="68" y1="36" x2="78" y2="36" stroke="var(--card)" stroke-width="1.8"/><line x1="68" y1="42" x2="78" y2="42" stroke="var(--card)" stroke-width="1.8"/><rect x="58" y="33" width="7" height="10" fill="var(--border-hover)"/><circle class="pump-housing" cx="40" cy="38" r="21"/><circle cx="40" cy="38" r="14.5" fill="var(--card)"/><g class="pump-impeller"><path d="M40 25 C44 29 44 34 40 38 C36 34 36 29 40 25 Z" fill="var(--pump-body-active)"/><path d="M40 51 C36 47 36 42 40 38 C44 42 44 47 40 51 Z" fill="var(--pump-body-active)"/><path d="M27 38 C31 34 36 34 40 38 C36 42 31 42 27 38 Z" fill="var(--pump-body-active)"/><path d="M53 38 C49 42 44 42 40 38 C44 34 49 34 53 38 Z" fill="var(--pump-body-active)"/><circle cx="40" cy="38" r="3.6" fill="var(--text)"/></g></svg></div>
+          <div class="pump-name">Bơm xả / dự phòng</div>
+          <span class="pump-status-pill">ĐANG DỪNG</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. LIGHT / DARK MODE (Mặc định là Light Mode, an toàn trong iFrame)
+    // =========================================================================
+    const htmlEl = document.documentElement;
+    const themeToggle = document.getElementById("themeToggle");
+    const themeIcon = document.getElementById("themeIcon");
+    const themeText = document.getElementById("themeText");
+
+    function safeGetStorage(key) {
+      try { return window.localStorage.getItem(key); } catch (e) { return null; }
+    }
+    function safeSetStorage(key, val) {
+      try { window.localStorage.setItem(key, val); } catch (e) {}
+    }
+
+    function applyTheme(theme) {
+      htmlEl.setAttribute("data-theme", theme);
+      safeSetStorage("era_dashboard_theme", theme);
+      if (theme === "dark") {
+        themeIcon.textContent = "☀️";
+        themeText.textContent = "Light Mode";
+      } else {
+        themeIcon.textContent = "🌙";
+        themeText.textContent = "Dark Mode";
+      }
+      if (chartInstance) updateChartTheme();
+    }
+
+    let chartInstance = null;
+    const savedTheme = safeGetStorage("era_dashboard_theme") || "light";
+    applyTheme(savedTheme);
+
+    themeToggle.addEventListener("click", () => {
+      const next = htmlEl.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      applyTheme(next);
+    });
+
+    // =========================================================================
+    // 2. GAUGE NHIỆT ĐỘ & ĐỘ ẨM
+    // =========================================================================
+    const ARC_LENGTH = 267.04;
+
+    function updateGauge(arcId, needleId, valId, statusId, value, min, max, type) {
+      if (value === null || Number.isNaN(value)) return;
+      const clamped = Math.min(max, Math.max(min, value));
+      const ratio = (clamped - min) / (max - min);
+
+      const offset = ARC_LENGTH * (1 - ratio);
+      const angle = -90 + ratio * 180;
+
+      document.getElementById(arcId).style.strokeDashoffset = offset.toFixed(2);
+      document.getElementById(needleId).style.transform = `rotate(${angle.toFixed(1)}deg)`;
+      document.getElementById(valId).textContent = Number(value).toFixed(1);
+
+      const statusEl = document.getElementById(statusId);
+      if (type === "temp") {
+        statusEl.textContent = value < 20 ? "Mát / Lạnh" : value <= 33 ? "Ổn định" : "Nhiệt độ cao";
+      } else {
+        statusEl.textContent = value < 40 ? "Khô" : value <= 75 ? "Lý tưởng" : "Độ ẩm cao";
+      }
+    }
+
+    // =========================================================================
+    // 3. ĐIỀU KHIỂN 6 MÁY BƠM (PUMP SVG VECTOR)
+    // =========================================================================
+    const PUMP_NAMES = [
+      "Bơm cấp nước 1",
+      "Bơm tuần hoàn 2",
+      "Bơm tưới khu A",
+      "Bơm tưới khu B",
+      "Bơm dinh dưỡng",
+      "Bơm xả / dự phòng"
+    ];
+    const pumpStates = [true, false, true, false, false, false];
+    let realtimeConfigs = [];
+    let actions = [];
+    let isEraConnected = false;
+
+    function createPumpSvgMarkup() {
+      return `
+        <svg class="pump-svg" viewBox="0 0 90 76" aria-hidden="true">
+          <!-- Ống hút (trái) & ống đẩy (trên) -->
+          <rect class="pump-pipe" x="4" y="32" width="18" height="12" rx="2" />
+          <rect class="pump-pipe" x="1" y="29" width="5" height="18" rx="1.5" />
+          <rect class="pump-pipe" x="34" y="6" width="12" height="16" rx="2" />
+          <rect class="pump-pipe" x="31" y="3" width="18" height="5" rx="1.5" />
+
+          <!-- Dòng nước chuyển động khi bật -->
+          <g class="water-flow" stroke="var(--pump-water)" stroke-width="2.2" stroke-linecap="round" fill="none">
+            <path d="M 37 0 L 37 -4 M 40 0 L 40 -6 M 43 0 L 43 -4" />
+          </g>
+
+          <!-- Chân đế máy bơm -->
+          <path d="M 24 62 L 56 62 L 60 69 L 20 69 Z" fill="var(--border-hover)" />
+          <rect x="64" y="25" width="18" height="26" rx="4" fill="var(--muted)" opacity="0.85" />
+          <line x1="68" y1="30" x2="78" y2="30" stroke="var(--card)" stroke-width="1.8" />
+          <line x1="68" y1="36" x2="78" y2="36" stroke="var(--card)" stroke-width="1.8" />
+          <line x1="68" y1="42" x2="78" y2="42" stroke="var(--card)" stroke-width="1.8" />
+          <rect x="58" y="33" width="7" height="10" fill="var(--border-hover)" />
+
+          <!-- Buồng bơm tròn -->
+          <circle class="pump-housing" cx="40" cy="38" r="21" />
+          <circle cx="40" cy="38" r="14.5" fill="var(--card)" />
+
+          <!-- Cánh quạt bên trong (xoay khi ON) -->
+          <g class="pump-impeller">
+            <path d="M40 25 C44 29 44 34 40 38 C36 34 36 29 40 25 Z" fill="var(--pump-body-active)" />
+            <path d="M40 51 C36 47 36 42 40 38 C44 42 44 47 40 51 Z" fill="var(--pump-body-active)" />
+            <path d="M27 38 C31 34 36 34 40 38 C36 42 31 42 27 38 Z" fill="var(--pump-body-active)" />
+            <path d="M53 38 C49 42 44 42 40 38 C44 34 49 34 53 38 Z" fill="var(--pump-body-active)" />
+            <circle cx="40" cy="38" r="3.6" fill="var(--text)" />
+          </g>
+        </svg>
+      `;
+    }
+
+    const pumpGrid = document.getElementById("pumpGrid");
+    const pumpCounter = document.getElementById("pumpCounter");
+
+    function renderPumps() {
+      pumpGrid.innerHTML = "";
+      let activeCount = 0;
+
+      PUMP_NAMES.forEach((name, idx) => {
+        const isOn = pumpStates[idx];
+        if (isOn) activeCount++;
+
+        const card = document.createElement("button");
+        card.type = "button";
+        card.className = "pump-card" + (isOn ? " active" : "");
+        card.setAttribute("aria-pressed", String(isOn));
+        card.onclick = () => togglePump(idx);
+
+        const topRow = document.createElement("div");
+        topRow.className = "pump-top-row";
+        topRow.innerHTML = `<span class="pump-tag">Pump ${idx + 1}</span><span class="status-dot"></span>`;
+
+        const svgWrap = document.createElement("div");
+        svgWrap.innerHTML = createPumpSvgMarkup();
+
+        const titleEl = document.createElement("div");
+        titleEl.className = "pump-name";
+        titleEl.textContent = name;
+
+        const pillEl = document.createElement("span");
+        pillEl.className = "pump-status-pill";
+        pillEl.textContent = isOn ? "ĐANG CHẠY" : "ĐANG DỪNG";
+
+        card.append(topRow, svgWrap, titleEl, pillEl);
+        pumpGrid.appendChild(card);
+      });
+
+      pumpCounter.textContent = `${activeCount} / 6 đang chạy`;
+    }
+    renderPumps();
+
+    function setPump(index, targetState) {
+      pumpStates[index] = targetState;
+      renderPumps();
+
+      if (!isEraConnected || !eraWidget || actions.length === 0) return;
+
+      // Quy ước 12 Actions: cặp [2*i] = ON, [2*i + 1] = OFF
+      const actionIndex = targetState ? index * 2 : index * 2 + 1;
+      if (actions[actionIndex] && actions[actionIndex].action) {
+        eraWidget.triggerAction(actions[actionIndex].action, null);
+      }
+    }
+
+    function togglePump(index) {
+      setPump(index, !pumpStates[index]);
+    }
+
+    function setAllPumps(state) {
+      for (let i = 0; i < 6; i++) setPump(i, state);
+    }
+
+    // =========================================================================
+    // 4. BIỂU ĐỒ CHỌN THÔNG SỐ & THỜI GIAN TRUY VẤN
+    // =========================================================================
+    let selectedMetric = "both"; // "both" | "temp" | "humi"
+    let selectedRange = "1h";    // "15m" | "1h" | "6h" | "24h" | "7d"
+
+    const chartData = {
+      labels: [],
+      datasets: [
+        {
+          label: "Nhiệt độ (°C)",
+          data: [],
+          borderColor: "#ea580c",
+          backgroundColor: "rgba(234, 88, 12, 0.14)",
+          yAxisID: "yTemp",
+          tension: 0.35,
+          fill: true,
+          pointRadius: 2.5
+        },
+        {
+          label: "Độ ẩm (%)",
+          data: [],
+          borderColor: "#0284c7",
+          backgroundColor: "rgba(2, 132, 199, 0.14)",
+          yAxisID: "yHumi",
+          tension: 0.35,
+          fill: true,
+          pointRadius: 2.5
+        }
+      ]
+    };
+
+    function getCssVar(name) {
+      return getComputedStyle(htmlEl).getPropertyValue(name).trim();
+    }
+
+    // Khởi tạo Chart & E-Ra sau khi các script defer tải xong
+    function initChartAndEra() {
+      if (!chartInstance && typeof Chart !== "undefined") {
+        chartInstance = new Chart(document.getElementById("envChart"), {
+          type: "line",
+          data: chartData,
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: "index", intersect: false },
+            plugins: {
+              legend: { labels: { color: getCssVar("--chart-tick"), boxWidth: 12, usePointStyle: true } }
+            },
+            scales: {
+              x: {
+                ticks: { color: getCssVar("--chart-tick"), maxTicksLimit: 9 },
+                grid: { color: getCssVar("--chart-grid") }
+              },
+              yTemp: {
+                type: "linear",
+                position: "left",
+                display: true,
+                title: { display: true, text: "Nhiệt độ (°C)", color: getCssVar("--temp") },
+                ticks: { color: getCssVar("--temp") },
+                grid: { color: getCssVar("--chart-grid") }
+              },
+              yHumi: {
+                type: "linear",
+                position: "right",
+                display: true,
+                min: 0,
+                max: 100,
+                title: { display: true, text: "Độ ẩm (%)", color: getCssVar("--humi") },
+                ticks: { color: getCssVar("--humi") },
+                grid: { drawOnChartArea: false }
+              }
+            }
+          }
+        });
+        updateChartTheme();
+        applyMetricFilter();
+      }
+      initEraSdk();
+    }
+
+    function updateChartTheme() {
+      if (!chartInstance) return;
+      const tickColor = getCssVar("--chart-tick");
+      const gridColor = getCssVar("--chart-grid");
+      const tempColor = getCssVar("--temp");
+      const humiColor = getCssVar("--humi");
+
+      chartInstance.data.datasets[0].borderColor = tempColor;
+      chartInstance.data.datasets[0].backgroundColor = getCssVar("--temp-soft");
+      chartInstance.data.datasets[1].borderColor = humiColor;
+      chartInstance.data.datasets[1].backgroundColor = getCssVar("--humi-soft");
+
+      chartInstance.options.plugins.legend.labels.color = tickColor;
+      chartInstance.options.scales.x.ticks.color = tickColor;
+      chartInstance.options.scales.x.grid.color = gridColor;
+      chartInstance.options.scales.yTemp.ticks.color = tempColor;
+      chartInstance.options.scales.yTemp.title.color = tempColor;
+      chartInstance.options.scales.yTemp.grid.color = gridColor;
+      chartInstance.options.scales.yHumi.ticks.color = humiColor;
+      chartInstance.options.scales.yHumi.title.color = humiColor;
+      chartInstance.update("none");
+    }
+
+    function applyMetricFilter() {
+      if (!chartInstance) return;
+      const showTemp = selectedMetric === "both" || selectedMetric === "temp";
+      const showHumi = selectedMetric === "both" || selectedMetric === "humi";
+
+      chartInstance.data.datasets[0].hidden = !showTemp;
+      chartInstance.data.datasets[1].hidden = !showHumi;
+      chartInstance.options.scales.yTemp.display = showTemp;
+      chartInstance.options.scales.yHumi.display = showHumi;
+      chartInstance.options.scales.yHumi.grid.drawOnChartArea = !showTemp;
+      chartInstance.update();
+    }
+
+    document.querySelectorAll(".seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".seg-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        selectedMetric = btn.dataset.metric;
+        applyMetricFilter();
+      });
+    });
+
+    const RANGE_MS = {
+      "15m": 15 * 60 * 1000,
+      "1h": 60 * 60 * 1000,
+      "6h": 6 * 60 * 60 * 1000,
+      "24h": 24 * 60 * 60 * 1000,
+      "7d": 7 * 24 * 60 * 60 * 1000
+    };
+
+    function formatLabelByRange(dateObj, range) {
+      if (range === "7d") {
+        return dateObj.toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
+      }
+      return dateObj.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", second: range === "15m" ? "2-digit" : undefined, hour12: false });
+    }
+
+    function queryTimeRange(range) {
+      selectedRange = range;
+      const endTime = new Date();
+      const startTime = new Date(endTime.getTime() - RANGE_MS[range]);
+
+      if (isEraConnected && eraWidget && typeof eraWidget.requestHistories === "function") {
+        document.getElementById("lastUpdate").textContent = "Đang truy vấn dữ liệu lịch sử...";
+        eraWidget.requestHistories(startTime, endTime);
+      } else {
+        generateDemoHistory(startTime, endTime, range);
+      }
+    }
+
+    document.getElementById("timeRange").addEventListener("change", (e) => {
+      queryTimeRange(e.target.value);
+    });
+
+    function appendRealtimePoint(temp, humi) {
+      const now = new Date();
+      if (temp !== null) updateGauge("tempArc", "tempNeedle", "tempVal", "tempStatus", temp, 0, 60, "temp");
+      if (humi !== null) updateGauge("humiArc", "humiNeedle", "humiVal", "humiStatus", humi, 0, 100, "humi");
+
+      document.getElementById("lastUpdate").textContent = "Cập nhật realtime: " + now.toLocaleTimeString("vi-VN", { hour12: false });
+
+      chartData.labels.push(formatLabelByRange(now, selectedRange));
+      chartData.datasets[0].data.push(temp);
+      chartData.datasets[1].data.push(humi);
+
+      if (chartData.labels.length > 40) {
+        chartData.labels.shift();
+        chartData.datasets[0].data.shift();
+        chartData.datasets[1].data.shift();
+      }
+      if (chartInstance) chartInstance.update("none");
+    }
+
+    // Chuẩn hóa dữ liệu trả về từ E-Ra onHistories
+    function parseHistorySeries(series) {
+      if (!series) return [];
+      const arr = Array.isArray(series) ? series : (series.data || []);
+      return arr.map((pt) => {
+        if (Array.isArray(pt)) return { t: new Date(pt[0]), v: Number(pt[1]) };
+        const ts = pt.x ?? pt.timestamp ?? pt.time ?? pt.created_at;
+        const val = pt.y ?? pt.value ?? pt.v;
+        return { t: new Date(ts), v: Number(val) };
+      }).filter((p) => !Number.isNaN(p.v));
+    }
+
+    // =========================================================================
+    // 5. KẾT NỐI E-RA WIDGET SDK
+    // =========================================================================
+    let eraWidget = null;
+    function initEraSdk() {
+      if (eraWidget) return;
+      try {
+        if (typeof EraWidget !== "undefined") {
+          eraWidget = new EraWidget();
+          eraWidget.init({
+            needRealtimeConfigs: true,
+            needHistoryConfigs: true,
+            needActions: true,
+            maxRealtimeConfigsCount: 8, // 0: Nhiệt độ, 1: Độ ẩm, 2..7: Trạng thái 6 Pump
+            maxHistoryConfigsCount: 2,  // 0: Lịch sử Nhiệt độ, 1: Lịch sử Độ ẩm
+            maxActionsCount: 12,        // 6 cặp ON/OFF cho 6 Pump
+            minRealtimeConfigsCount: 0,
+            minHistoryConfigsCount: 0,
+            minActionsCount: 0,
+            mobileHeight: 920,
+
+            onConfiguration: (configuration) => {
+              isEraConnected = true;
+              realtimeConfigs = configuration.realtime_configs || [];
+              actions = configuration.actions || [];
+
+              const badge = document.getElementById("statusBadge");
+              badge.textContent = "Đã kết nối E-Ra IoT";
+              badge.classList.add("connected");
+
+              for (let i = 0; i < 6; i++) {
+                const cfg = realtimeConfigs[i + 2];
+                if (cfg && cfg.name) PUMP_NAMES[i] = cfg.name;
+              }
+              renderPumps();
+              queryTimeRange(selectedRange);
+            },
+
+            onHistories: (histories) => {
+              if (!Array.isArray(histories) || histories.length === 0) return;
+              const tempPoints = parseHistorySeries(histories[0]);
+              const humiPoints = parseHistorySeries(histories[1]);
+              const base = tempPoints.length >= humiPoints.length ? tempPoints : humiPoints;
+
+              chartData.labels = base.map((p) => formatLabelByRange(p.t, selectedRange));
+              chartData.datasets[0].data = tempPoints.map((p) => p.v);
+              chartData.datasets[1].data = humiPoints.map((p) => p.v);
+
+              if (chartInstance) chartInstance.update();
+              document.getElementById("lastUpdate").textContent =
+                `Đã tải ${base.length} điểm lịch sử (${document.getElementById("timeRange").selectedOptions[0].text})`;
+            },
+
+            onValues: (values) => {
+              const tempCfg = realtimeConfigs[0];
+              const humiCfg = realtimeConfigs[1];
+
+              const temp = tempCfg && values[tempCfg.id] ? Number(values[tempCfg.id].value) : null;
+              const humi = humiCfg && values[humiCfg.id] ? Number(values[humiCfg.id].value) : null;
+              if (temp !== null || humi !== null) {
+                appendRealtimePoint(temp, humi);
+              }
+
+              let changed = false;
+              for (let i = 0; i < 6; i++) {
+                const rCfg = realtimeConfigs[i + 2];
+                if (rCfg && values[rCfg.id] !== undefined) {
+                  const newState = Boolean(Number(values[rCfg.id].value));
+                  if (pumpStates[i] !== newState) {
+                    pumpStates[i] = newState;
+                    changed = true;
+                  }
+                }
+              }
+              if (changed) renderPumps();
+            }
+          });
+        }
+      } catch (err) {
+        console.warn("E-Ra SDK init skipped:", err);
+      }
+    }
+
+    window.addEventListener("load", () => {
+      initChartAndEra();
+      if (!isEraConnected) {
+        queryTimeRange(selectedRange);
+      }
+    });
+
+    // =========================================================================
+    // 6. CHẾ ĐỘ MÔ PHỎNG (DEMO) KHI MỞ FILE TRỰC TIẾP TRÊN MÁY TÍNH
+    // =========================================================================
+    function generateDemoHistory(startTime, endTime, range) {
+      const points = 24;
+      const step = (endTime.getTime() - startTime.getTime()) / points;
+      const labels = [];
+      const temps = [];
+      const humis = [];
+
+      let t = 28.5;
+      let h = 64;
+      for (let i = 0; i <= points; i++) {
+        const d = new Date(startTime.getTime() + step * i);
+        t = Math.min(42, Math.max(18, t + (Math.random() - 0.48) * 1.4));
+        h = Math.min(92, Math.max(35, h + (Math.random() - 0.5) * 3.5));
+        labels.push(formatLabelByRange(d, range));
+        temps.push(Number(t.toFixed(1)));
+        humis.push(Number(h.toFixed(1)));
+      }
+
+      chartData.labels = labels;
+      chartData.datasets[0].data = temps;
+      chartData.datasets[1].data = humis;
+      if (chartInstance) chartInstance.update();
+
+      updateGauge("tempArc", "tempNeedle", "tempVal", "tempStatus", temps[temps.length - 1], 0, 60, "temp");
+      updateGauge("humiArc", "humiNeedle", "humiVal", "humiStatus", humis[humis.length - 1], 0, 100, "humi");
+      document.getElementById("lastUpdate").textContent =
+        `Dữ liệu mô phỏng (${document.getElementById("timeRange").selectedOptions[0].text})`;
+    }
+
+    setTimeout(() => {
+      if (!isEraConnected) {
+        queryTimeRange(selectedRange);
+        // Bật mẫu Pump 1 và Pump 3 để xem hiệu ứng cánh quạt quay ngay
+        pumpStates[0] = true;
+        pumpStates[2] = true;
+        renderPumps();
+
+        setInterval(() => {
+          if (isEraConnected) return;
+          const lastT = chartData.datasets[0].data.at(-1) ?? 28.5;
+          const lastH = chartData.datasets[1].data.at(-1) ?? 65;
+          const nextT = Math.min(45, Math.max(18, lastT + (Math.random() - 0.5) * 0.8));
+          const nextH = Math.min(95, Math.max(35, lastH + (Math.random() - 0.5) * 2.0));
+          appendRealtimePoint(Number(nextT.toFixed(1)), Number(nextH.toFixed(1)));
+        }, 4000);
+      }
+    }, 1200);
+  </script>
+</body>
+</html>
