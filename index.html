@@ -1165,10 +1165,19 @@
       const tBounds = computeStep10Bounds(chartData.datasets[0].data, 0, null);
       const hBounds = computeStep10Bounds(chartData.datasets[1].data, 0, 100);
 
-      chartInstance.options.scales.yTemp.min = tBounds.min;
-      chartInstance.options.scales.yTemp.max = tBounds.max;
-      chartInstance.options.scales.yHumi.min = hBounds.min;
-      chartInstance.options.scales.yHumi.max = hBounds.max;
+      if (selectedMetric === "both") {
+        const sharedMin = Math.min(tBounds.min, hBounds.min);
+        const sharedMax = Math.max(tBounds.max, hBounds.max);
+        chartInstance.options.scales.yTemp.min = sharedMin;
+        chartInstance.options.scales.yTemp.max = sharedMax;
+        chartInstance.options.scales.yHumi.min = sharedMin;
+        chartInstance.options.scales.yHumi.max = sharedMax;
+      } else {
+        chartInstance.options.scales.yTemp.min = tBounds.min;
+        chartInstance.options.scales.yTemp.max = tBounds.max;
+        chartInstance.options.scales.yHumi.min = hBounds.min;
+        chartInstance.options.scales.yHumi.max = hBounds.max;
+      }
     }
 
     function updateChartTheme() {
@@ -1204,6 +1213,7 @@
       chartInstance.options.scales.yTemp.display = showTemp;
       chartInstance.options.scales.yHumi.display = showHumi;
       chartInstance.options.scales.yHumi.grid.drawOnChartArea = !showTemp;
+      updateDynamicScales();
       chartInstance.update();
     }
 
